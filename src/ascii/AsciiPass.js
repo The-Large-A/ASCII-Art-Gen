@@ -1,4 +1,4 @@
-import { Effect } from 'postprocessing'
+import { Effect, EffectAttribute } from 'postprocessing'
 import { CanvasTexture, LinearFilter, Uniform, Vector3, SRGBColorSpace } from 'three'
 import { buildGlyphGrid, renderAtlas, COVERAGE_ROWS, DIRECTION_COLS } from './glyphAtlas.js'
 import { PALETTES, MAX_PALETTE } from './palettes.js'
@@ -36,6 +36,11 @@ uniform int uPaletteSize;
 uniform float uDither;
 uniform float uHueMix;
 uniform float uRampFloor;
+uniform sampler2D uNormalBuffer;
+uniform float uCameraNear;
+uniform float uCameraFar;
+uniform float uDepthEdge;
+uniform float uNormalEdge;
 
 const float ROWS = ${COVERAGE_ROWS}.0;
 const float COLS = ${DIRECTION_COLS}.0;
@@ -84,11 +89,23 @@ vec3 rampColour(float level, vec2 cellPos, vec3 hue) {
   return mix(ramp, ramp * hue * 1.8, uHueMix);
 }
 
+// Linearised eye-space depth. Raw depth is non-linear and bunches almost
+// everything near 1.0, so differences between distant objects vanish.
+float linearDepth(vec2 uvp) {
+  float d = readDepth(uvp);
+  return (2.0 * uCameraNear) /
+         (uCameraFar + uCameraNear - d * (uCameraFar - uCameraNear));
+}
+
+vec3 normalAt(vec2 uvp) {
+  return normalize(texture2D(uNormalBuffer, uvp).rgb * 2.0 - 1.0);
+}
+
 float lumaAt(vec2 uvp) {
   return dot(toSRGB(texture2D(inputBuffer, uvp).rgb), vec3(0.2126, 0.7152, 0.0722));
 }
 
-void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
+void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
   vec2 gridSize = resolution / vec2(uCellSize);
   vec2 cell = floor(uv * gridSize);
   vec2 cellUV = (cell + 0.5) / gridSize;
@@ -129,11 +146,42 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 
   float gx = (tr + 2.0 * mr + br) - (tl + 2.0 * ml + bl);
   float gy = (tl + 2.0 * tc + tr) - (bl + 2.0 * bc + br);
-  float gradient = length(vec2(gx, gy)) * 0.25;
+  float lumaGradient = length(vec2(gx, gy)) * 0.25;
+
+  // Luminance alone cannot separate two objects of similar brightness that
+  // touch — adjacent pale chess pieces merge into one blob, and a crowded
+  // scene loses all depth. A depth discontinuity marks an object boundary
+  // regardless of colour, and a normal discontinuity marks a crease within
+  // one object.
+  float dC = linearDepth(cellUV);
+  float depthDiff = 0.0;
+  depthDiff = max(depthDiff, abs(linearDepth(cellUV + vec2(step.x, 0.0)) - dC));
+  depthDiff = max(depthDiff, abs(linearDepth(cellUV - vec2(step.x, 0.0)) - dC));
+  depthDiff = max(depthDiff, abs(linearDepth(cellUV + vec2(0.0, step.y)) - dC));
+  depthDiff = max(depthDiff, abs(linearDepth(cellUV - vec2(0.0, step.y)) - dC));
+  // Relative to the centre depth, so distant silhouettes still register.
+  float depthGradient = depthDiff / max(dC, 0.0015);
+
+  vec3 nC = normalAt(cellUV);
+  float normalDiff = 0.0;
+  normalDiff = max(normalDiff, 1.0 - dot(nC, normalAt(cellUV + vec2(step.x, 0.0))));
+  normalDiff = max(normalDiff, 1.0 - dot(nC, normalAt(cellUV - vec2(step.x, 0.0))));
+  normalDiff = max(normalDiff, 1.0 - dot(nC, normalAt(cellUV + vec2(0.0, step.y))));
+  normalDiff = max(normalDiff, 1.0 - dot(nC, normalAt(cellUV - vec2(0.0, step.y))));
+
+  float gradient = max(
+    lumaGradient,
+    max(depthGradient * uDepthEdge, normalDiff * uNormalEdge)
+  );
 
   float col = 0.0;
   if (gradient * uEdgeStrength > uEdgeThreshold) {
-    float angle = atan(gy, gx);
+    // Prefer the depth gradient's direction when depth is what found the
+    // edge, so silhouettes get glyphs aligned to the real boundary.
+    float ddx = linearDepth(cellUV + vec2(step.x, 0.0)) - linearDepth(cellUV - vec2(step.x, 0.0));
+    float ddy = linearDepth(cellUV + vec2(0.0, step.y)) - linearDepth(cellUV - vec2(0.0, step.y));
+    bool depthLed = depthGradient * uDepthEdge > lumaGradient;
+    float angle = depthLed ? atan(-ddy, -ddx) : atan(gy, gx);
     col = 1.0 + floor(((angle + 3.14159265) / 6.28318531) * (COLS - 1.0) + 0.5);
     col = min(col, COLS - 1.0);
   }
@@ -177,6 +225,8 @@ export class AsciiPass extends Effect {
     floorLevel = 0.13,
     edgeStrength = 1.0,
     edgeThreshold = 0.22,
+    depthEdge = 0.6,
+    normalEdge = 0.9,
     edgeBoost = 0.9,
     palette = 'none',
     dither = 0.35,
@@ -196,6 +246,7 @@ export class AsciiPass extends Effect {
     atlas.flipY = false
 
     super('AsciiPass', FRAGMENT, {
+      attributes: EffectAttribute.DEPTH,
       uniforms: new Map([
         ['uAtlas', new Uniform(atlas)],
         ['uCellSize', new Uniform(cellSize)],
@@ -213,6 +264,11 @@ export class AsciiPass extends Effect {
         ['uDither', new Uniform(dither)],
         ['uHueMix', new Uniform(hueMix)],
         ['uRampFloor', new Uniform(rampFloor)],
+        ['uNormalBuffer', new Uniform(null)],
+        ['uCameraNear', new Uniform(0.1)],
+        ['uCameraFar', new Uniform(100)],
+        ['uDepthEdge', new Uniform(depthEdge)],
+        ['uNormalEdge', new Uniform(normalEdge)],
       ]),
     })
 
@@ -231,6 +287,15 @@ export class AsciiPass extends Effect {
   set dither(v) { this.uniforms.get('uDither').value = v }
   set hueMix(v) { this.uniforms.get('uHueMix').value = v }
   set rampFloor(v) { this.uniforms.get('uRampFloor').value = v }
+  set depthEdge(v) { this.uniforms.get('uDepthEdge').value = v }
+  set normalEdge(v) { this.uniforms.get('uNormalEdge').value = v }
+  set normalBuffer(t) { this.uniforms.get('uNormalBuffer').value = t }
+
+  // Depth linearisation needs the camera's own clip planes.
+  setCamera(camera) {
+    this.uniforms.get('uCameraNear').value = camera.near
+    this.uniforms.get('uCameraFar').value = camera.far
+  }
 
   dispose() {
     this.uniforms.get('uAtlas').value.dispose()

@@ -50,6 +50,10 @@ export async function createModelScene({ file, angleDeg = 0, elevationDeg = 12 }
   scene.add(new THREE.HemisphereLight(0x33405c, 0x000000, 0.35))
 
   // Frame the normalised unit-ish model.
+  // Clip planes fitted to the subject. Depth precision is hyperbolic: with
+  // near 0.01 and far 100 for a model roughly one unit across, almost every
+  // depth value clusters near 1.0 and adjacent objects become indistinguishable,
+  // which is why depth-based edges found nothing between touching chess pieces.
   const camera = new THREE.PerspectiveCamera(38, 1, 0.01, 100)
   const azimuth = THREE.MathUtils.degToRad(angleDeg)
   const elevation = THREE.MathUtils.degToRad(elevationDeg)
@@ -60,6 +64,9 @@ export async function createModelScene({ file, angleDeg = 0, elevationDeg = 12 }
     Math.sin(elevation) * distance,
     Math.cos(azimuth) * Math.cos(elevation) * distance
   )
+  camera.near = Math.max(0.05, distance - 1.1)
+  camera.far = distance + 1.6
+  camera.updateProjectionMatrix()
   camera.lookAt(0, 0, 0)
 
   function update() {}

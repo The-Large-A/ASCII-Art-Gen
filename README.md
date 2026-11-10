@@ -61,12 +61,37 @@ Practical consequences:
 - Flat shading produces uniform glyph fields. Curvature, raking light and
   mid-frequency surface detail are what the glyph grid can actually express.
 
+## Edge detection
+
+Edges come from three signals, combined by taking the strongest:
+
+- **Luminance** — a Sobel gradient sampled at cell spacing. Sampling at cell
+  centres is itself a downsample, which supplies the low-pass a
+  difference-of-gaussians would normally provide before Sobel.
+- **Depth** — a depth discontinuity marks an object boundary regardless of
+  colour. Luminance alone cannot separate two objects of similar brightness
+  that touch.
+- **Normals** — a normal discontinuity marks a crease within a single object.
+
+Tuned with `de` and `ne`. Depth and normals made a large difference on scenes
+with overlapping objects at different distances, which is the case this was
+built for.
+
+**Depth precision is a prerequisite.** Depth is hyperbolic, so with near 0.01
+and far 100 for a subject roughly one unit across, nearly every value clusters
+near 1.0 and adjacent objects become indistinguishable. Clip planes have to be
+fitted to the subject or depth edges find nothing. The model rig does this.
+
 ## Known limitation
 
-Overlapping objects of similar brightness merge — adjacent chess pieces lose
-their boundaries, and depth reads poorly in crowded scenes. Luminance gradients
-cannot separate them. The fix is edge detection from the **depth and normal
-buffers**, or surface IDs, rather than from luminance alone. Not implemented.
+Dense scenes remain unreadable, and edge detection does not fix them. A city
+or a diorama at a 7px cell gives individual buildings two to five cells; there
+is no room to draw a boundary into. Measured: adding depth and normal edges
+raised ink by about 25% on a city scene with no gain in legibility, against
+about 57% and a clear gain on a street scene whose objects span 10+ cells.
+
+The limit is cell resolution, not edge quality. Subjects need roughly ten cells
+across to read.
 
 ## Credits
 

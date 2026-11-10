@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { EffectComposer, RenderPass, EffectPass } from 'postprocessing'
+import { EffectComposer, RenderPass, EffectPass, NormalPass } from 'postprocessing'
 import { createScene } from './scenes/street.js'
 import { createModelScene } from './scenes/model.js'
 import { AsciiPass } from './ascii/AsciiPass.js'
@@ -25,6 +25,8 @@ renderer.setSize(window.innerWidth, window.innerHeight)
 renderer.toneMapping = THREE.ACESFilmicToneMapping
 
 let composer = null
+let normalPass = null
+let asciiPass = null
 let asciiDom = null
 let threeAscii = null
 
@@ -55,7 +57,12 @@ if (mode === 'none') {
   } else {
     const q = new URLSearchParams(location.search)
     const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d)
-    composer.addPass(new EffectPass(camera, new AsciiPass({
+
+    // Scene normals in their own pass. Depth arrives free via the effect's
+    // DEPTH attribute, but normals have to be rendered separately.
+    normalPass = new NormalPass(scene, camera)
+    composer.addPass(normalPass)
+    asciiPass = new AsciiPass({
       cellSize,
       exposure: num('exp', 1.45),
       gamma: num('gam', 1.05),
@@ -66,7 +73,12 @@ if (mode === 'none') {
       palette: q.get('pal') ?? 'none',
       hueMix: num('hue', 0.55),
       rampFloor: num('rf', 0.45),
-    })))
+      depthEdge: num('de', 0.6),
+      normalEdge: num('ne', 0.9),
+    })
+    asciiPass.normalBuffer = normalPass.texture
+    asciiPass.setCamera(camera)
+    composer.addPass(new EffectPass(camera, asciiPass))
   }
 }
 
