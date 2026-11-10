@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ascii-lab</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07090d; overflow: hidden; }
+  canvas, #ascii-dom { display: block; }
+  #ascii-dom {
+    position: fixed; inset: 0; color: #cfe3ff; background: #07090d;
+    font-family: ui-monospace, Menlo, Consolas, monospace; white-space: pre;
+    line-height: 1; letter-spacing: 0;
+  }
+  #hud {
+    position: fixed; top: 10px; left: 12px; z-index: 10; color: #9fb4cc;
+    font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+  <div id="hud"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

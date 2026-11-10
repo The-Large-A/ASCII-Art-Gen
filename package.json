@@ -1,0 +1,25 @@
+{
+  "name": "ascii-art-gen",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Real-time ASCII post-process for three.js scenes, with a measurement harness.",
+  "scripts": {
+    "dev": "vite --port 5190",
+    "build": "vite build",
+    "sanity": "node scripts/sanity.mjs",
+    "bench": "node scripts/bench.mjs",
+    "shot": "node scripts/shot.mjs",
+    "models": "node scripts/models.mjs",
+    "compare": "node scripts/compare.mjs",
+    "fetch-models": "node scripts/fetch-models.mjs"
+  },
+  "dependencies": {
+    "postprocessing": "^6.37.8",
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "puppeteer-core": "^25.6.0",
+    "vite": "^8.2.1"
+  }
+}

@@ -1,0 +1,5 @@
+node_modules/
+dist/
+shots/
+# Test models are third-party downloads (~55MB). Fetch with: npm run fetch-models
+public/models/
