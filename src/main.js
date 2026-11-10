@@ -43,8 +43,15 @@ if (mode === 'none') {
   composer.addPass(new RenderPass(scene, camera))
 
   if (mode === 'morph') {
-    const { AsciiEffect: MorphAscii } = await import('@niccolofanton/morphing-ascii-shader')
-    composer.addPass(new EffectPass(camera, new MorphAscii({ cellSize, colorMode: 1, edges: true })))
+    // Comparison baseline only, and an optional dependency: the repo must build
+    // and run without it.
+    try {
+      const { AsciiEffect: MorphAscii } = await import('@niccolofanton/morphing-ascii-shader')
+      composer.addPass(new EffectPass(camera, new MorphAscii({ cellSize, colorMode: 1, edges: true })))
+    } catch {
+      console.warn('morph mode needs @niccolofanton/morphing-ascii-shader; falling back to ours')
+      composer.addPass(new EffectPass(camera, new AsciiPass({ cellSize })))
+    }
   } else {
     const q = new URLSearchParams(location.search)
     const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d)

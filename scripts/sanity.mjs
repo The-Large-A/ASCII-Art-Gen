@@ -1,6 +1,21 @@
 // Pre-push sanity: every render path must compile and produce a non-blank frame.
+//
+// The build runs FIRST and aborts on failure. vite preview serves whatever is
+// in dist/, so without this a failed or partial build gets validated instead of
+// the current source — which is exactly how a broken build once passed its own
+// check here.
 import puppeteer from 'puppeteer-core'
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+
+const built = spawnSync('npm', ['run', 'build'], { shell: true, encoding: 'utf8' })
+if (built.status !== 0) {
+  console.error('BUILD FAILED - not running sanity against a stale dist')
+  const out = `${built.stdout ?? ''}${built.stderr ?? ''}`
+  console.error(out.split('\n').filter((l) => /error|Error/.test(l)).slice(0, 12).join('\n'))
+  process.exit(1)
+}
+console.log('build ok')
+
 
 const PORT = 5196
 const CASES = [

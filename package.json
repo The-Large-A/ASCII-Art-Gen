@@ -20,6 +20,7 @@
   },
   "devDependencies": {
     "puppeteer-core": "^25.6.0",
-    "vite": "^8.2.1"
+    "vite": "^8.2.1",
+    "@niccolofanton/morphing-ascii-shader": "^1.0.0"
   }
 }
