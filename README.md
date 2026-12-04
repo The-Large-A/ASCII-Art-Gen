@@ -17,6 +17,38 @@ npm run dev          # http://localhost:5190
 npm run fetch-models # optional: ~55MB of third-party test models
 ```
 
+## Use it in your own scene
+
+`AsciiPass` is a `postprocessing` `Effect` carrying the `DEPTH` attribute, so
+depth arrives for free. Normals do not — they need their own pass, and the
+effect needs the camera in order to linearise depth. Skip either and the depth
+and normal edges silently contribute nothing.
+
+```js
+import { EffectComposer, RenderPass, EffectPass, NormalPass } from 'postprocessing'
+import { AsciiPass } from './src/ascii/AsciiPass.js'
+
+const composer = new EffectComposer(renderer)
+composer.addPass(new RenderPass(scene, camera))
+
+const normalPass = new NormalPass(scene, camera)
+composer.addPass(normalPass)
+
+const ascii = new AsciiPass({ cellSize: 9 })
+ascii.normalBuffer = normalPass.texture
+ascii.setCamera(camera)
+composer.addPass(new EffectPass(camera, ascii))
+```
+
+Constructor options, with defaults: `cellSize 9`, `glyphPx 48`,
+`background (0,0,0)`, `exposure 1.45`, `gamma 1.05`, `contrast 1.15`,
+`saturation 1.45`, `floorLevel 0.13`, `edgeStrength 1.0`,
+`edgeThreshold 0.22`, `depthEdge 0.6`, `normalEdge 0.9`, `edgeBoost 0.9`,
+`palette 'none'`, `dither 0.35`, `hueMix 0.55`, `rampFloor 0.45`.
+
+Fit the camera's clip planes to the subject — see **Edge detection** below for
+why that is a prerequisite rather than a nicety.
+
 ## URL parameters
 
 | Parameter | Default | Meaning |
@@ -27,6 +59,8 @@ npm run fetch-models # optional: ~55MB of third-party test models
 | `angle` / `elev` | `0` / `12` | Turntable azimuth and elevation, degrees |
 | `pal` | `none` | `none`, `cyber`, `terminal`, `amber`, `muted` |
 | `edge` | `0.9` | Edge emphasis: how far a gradient pushes a cell toward a denser glyph |
+| `de` | `0.6` | Depth-edge weight — object boundaries regardless of colour |
+| `ne` | `0.9` | Normal-edge weight — creases within a single object |
 | `dit` | `0.35` | Ordered dither strength between adjacent palette steps |
 | `hue` | `0.55` | How much of the scene's own colour survives the palette |
 | `rf` | `0.45` | Ramp floor — keeps dark cells on a visible colour |
